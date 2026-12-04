@@ -15,7 +15,17 @@ export async function applyPaidPayment(session: Stripe.Checkout.Session) {
   const db = supabaseAdmin();
 
   const { data: payment } = await db.from("payments").select("*").eq("id", paymentId).single();
-  if (!payment || payment.status === "paid") return; // unknown, or already handled
+  if (!payment) return; // not one of ours
+  if (payment.status === "paid") {
+    // Already handled. If an earlier try marked the payment paid but couldn't
+    // update the order, finish that now so a paid order never stays hidden.
+    if (payment.kind === "package") await markOrderPaid(payment.order_id);
+    return;
+  }
+  if (session.amount_total != null && session.amount_total !== payment.amount_cents) {
+    // Never expected: our server sets every price. Log it so it can be looked at.
+    console.error(`Payment ${paymentId}: Stripe charged ${session.amount_total}, expected ${payment.amount_cents}`);
+  }
 
   const intentId = typeof session.payment_intent === "string" ? session.payment_intent : session.payment_intent?.id;
   let receiptUrl: string | null = null;
@@ -47,18 +57,47 @@ export async function applyPaidPayment(session: Stripe.Checkout.Session) {
     .maybeSingle();
   if (!claimed) return;
 
-  const { data: order } = await db
+  try {
+    await applyToOrder(payment, session);
+  } catch (err) {
+    // Give the payment back to "pending" so Stripe's retry (or the next page
+    // visit) applies it again, instead of leaving it paid but unapplied.
+    await db.from("payments").update({ status: "pending", paid_at: null }).eq("id", paymentId);
+    throw err;
+  }
+}
+
+/** Moves a package order from "Awaiting payment" to "Paid". Safe to repeat. */
+async function markOrderPaid(orderId: string) {
+  const { error } = await supabaseAdmin()
+    .from("orders")
+    .update({ status: "paid", paid_at: new Date().toISOString() })
+    .eq("id", orderId)
+    .eq("status", "awaiting_payment");
+  if (error) throw new Error(`Couldn't mark order ${orderId} paid: ${error.message}`);
+}
+
+/** Throws on a database error so the caller can undo and Stripe can retry. */
+function check(result: { error: { message: string } | null }, what: string) {
+  if (result.error) throw new Error(`${what}: ${result.error.message}`);
+}
+
+type PaymentRow = { id: string; order_id: string; kind: string; upgrade_to: unknown };
+
+async function applyToOrder(payment: PaymentRow, session: Stripe.Checkout.Session) {
+  const db = supabaseAdmin();
+  const { data: order, error: orderError } = await db
     .from("orders")
     .select("*, profiles(email)")
     .eq("id", payment.order_id)
     .single();
-  if (!order) return;
+  if (orderError || !order) throw new Error(`Order ${payment.order_id} not found: ${orderError?.message}`);
   const email = (order.profiles as { email: string } | null)?.email;
   const orderUrl = `${env.siteUrl()}/account/orders/${order.id}`;
   const adminUrl = `${env.siteUrl()}/admin/orders/${order.id}`;
 
   if (payment.kind === "package") {
-    await db.from("orders").update({ status: "paid", paid_at: new Date().toISOString() }).eq("id", order.id).eq("status", "awaiting_payment");
+    await markOrderPaid(order.id);
     if (email) {
       await sendMail({
         to: email,
@@ -77,7 +116,7 @@ export async function applyPaidPayment(session: Stripe.Checkout.Session) {
 
   const upgradeTo: unknown = payment.upgrade_to;
   if (payment.kind === "upgrade" && isPackageId(upgradeTo)) {
-    await db.from("orders").update({ package: upgradeTo }).eq("id", order.id);
+    check(await db.from("orders").update({ package: upgradeTo }).eq("id", order.id), "Upgrade");
     await db.from("messages").insert({
       order_id: order.id,
       from_vectogo: false,
@@ -97,14 +136,17 @@ export async function applyPaidPayment(session: Stripe.Checkout.Session) {
   if (payment.kind === "one_more_thing") {
     // One more round, used straight away with the notes they sent at checkout.
     const notes = session.metadata?.notes ?? "";
-    await db
-      .from("orders")
-      .update({
-        extra_rounds: order.extra_rounds + 1,
-        rounds_used: order.rounds_used + 1,
-        status: "revision_requested",
-      })
-      .eq("id", order.id);
+    check(
+      await db
+        .from("orders")
+        .update({
+          extra_rounds: order.extra_rounds + 1,
+          rounds_used: order.rounds_used + 1,
+          status: "revision_requested",
+        })
+        .eq("id", order.id),
+      "One More Thing!",
+    );
     const { data: latest } = await db
       .from("proofs")
       .select("id, response")
