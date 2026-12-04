@@ -19,5 +19,8 @@
       "service": "vectogo-web"
     }
   ],
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+  // Keep the variables set in the Cloudflare dashboard when a new version
+  // deploys. Without this, every deploy wipes the plain-text ones.
+  "keep_vars": true
 }
