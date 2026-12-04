@@ -81,7 +81,11 @@ No products need creating in Stripe: prices come from `src/lib/config.ts`. Invoi
 
 ### 5. Resend (emails)
 
-Optional until launch: without a key, emails are printed in the terminal instead. At [resend.com](https://resend.com), add the domain `vectogo.com` and add its DNS records in Cloudflare (Resend uses a `send.vectogo.com` subdomain, so it doesn't clash with Zoho Mail). Put the API key in `RESEND_API_KEY`.
+Optional until launch: without a key, emails are printed in the terminal instead.
+
+**Now (test mode):** make a Resend account, create an API key and put it in `RESEND_API_KEY`. Set `EMAIL_FROM=Vectogo <onboarding@resend.dev>`. In test mode Resend only delivers to the address you signed up with, so use that address in `ADMIN_EMAILS` and when placing test orders. The **Send me a test email** button on http://localhost:3000/setup-check checks it all.
+
+**At the Cloudflare move:** in Resend → **Domains → Add domain**, add `vectogo.com` and copy its DNS records into Cloudflare (Resend uses a `send.vectogo.com` subdomain, so it doesn't clash with Zoho Mail). Once it says **Verified**, set `EMAIL_FROM=Vectogo <hello@vectogo.com>` (locally and in Cloudflare's variables), and emails go to every customer.
 
 **Sign-in emails through Resend too.** Supabase's built-in email only sends a few sign-in links an hour, so set this up before launch. Once your domain shows as verified in Resend, go to Supabase → **Authentication → Emails → SMTP Settings**, turn on **Enable custom SMTP**, and enter:
 - Sender email: `hello@vectogo.com`, sender name: `Vectogo`
