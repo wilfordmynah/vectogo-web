@@ -131,7 +131,7 @@ async function run(): Promise<Check[]> {
   }
 
   const rk = clean(process.env.RESEND_API_KEY);
-  const from = clean(process.env.EMAIL_FROM) || "Vectogo <hello@vectogo.com>";
+  const from = clean(process.env.EMAIL_FROM) || "Vectogo <zane@vectogo.com>";
   const fromResendDev = /@resend\.dev>?$/i.test(from);
   if (!rk) {
     checks.push({ name: "Resend (emails)", ok: true, note: "no RESEND_API_KEY yet, so emails are printed in the terminal instead of sent. Fine for now." });
@@ -165,7 +165,7 @@ async function run(): Promise<Check[]> {
         });
       }
       if (verified && fromResendDev) {
-        checks.push({ name: "EMAIL_FROM", ok: false, note: "the domain is verified now: set EMAIL_FROM=Vectogo <hello@vectogo.com>." });
+        checks.push({ name: "EMAIL_FROM", ok: false, note: "the domain is verified now: set EMAIL_FROM=Vectogo <zane@vectogo.com>." });
       }
     }
   }
