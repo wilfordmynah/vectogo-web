@@ -20,9 +20,9 @@ export const env = {
   stripeSecretKey: () => need("STRIPE_SECRET_KEY"),
   stripeWebhookSecret: () => need("STRIPE_WEBHOOK_SECRET"),
   resendApiKey: () => clean(process.env.RESEND_API_KEY),
-  emailFrom: () => clean(process.env.EMAIL_FROM) || "Vectogo <hello@vectogo.com>",
+  emailFrom: () => clean(process.env.EMAIL_FROM) || "Vectogo <zane@vectogo.com>",
   /** Where customer replies go. Matters in test mode, when emails come from onboarding@resend.dev. */
-  emailReplyTo: () => clean(process.env.EMAIL_REPLY_TO) || "hello@vectogo.com",
+  emailReplyTo: () => clean(process.env.EMAIL_REPLY_TO) || "zane@vectogo.com",
   adminEmails: () =>
     (process.env.ADMIN_EMAILS ?? "")
       .split(",")

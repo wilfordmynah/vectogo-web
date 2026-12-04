@@ -205,7 +205,7 @@ export default function Home() {
             <h2 className="font-display text-4xl font-black sm:text-6xl">
               Questions? <span className="font-extralight">Let&apos;s chat.</span>
             </h2>
-            <a href="mailto:hello@vectogo.com" className="vg-pill">hello@vectogo.com</a>
+            <a href="mailto:zane@vectogo.com" className="vg-pill">zane@vectogo.com</a>
             <p className="text-sm opacity-70">
               Follow us, or whatever:{" "}
               <a className="underline" href="https://www.instagram.com/vectortogo">Instagram</a> ·{" "}
