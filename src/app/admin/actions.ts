@@ -5,6 +5,7 @@ import { PACKAGES } from "@/lib/config";
 import { env } from "@/lib/env";
 import { sendMail } from "@/lib/email";
 import { forRules, getOrderAdmin } from "@/lib/orders";
+import { applyRefund } from "@/lib/payments";
 import { canRefund } from "@/lib/rules";
 import { stripe } from "@/lib/stripe";
 import { requireAdmin, supabaseAdmin } from "@/lib/supabase/server";
@@ -111,9 +112,20 @@ export async function refundOrder(orderId: string): Promise<Result> {
     const intentId = (await supabaseAdmin().from("payments").select("stripe_payment_intent_id").eq("id", p.id).single()).data
       ?.stripe_payment_intent_id;
     if (!intentId) return { error: `Payment "${p.description}" has no Stripe record.` };
-    await stripe().refunds.create({ payment_intent: intentId, metadata: { order_id: orderId } }, { idempotencyKey: `refund-${p.id}` });
+    let chargeId: string | null = null;
+    try {
+      const refund = await stripe().refunds.create(
+        { payment_intent: intentId, metadata: { order_id: orderId } },
+        { idempotencyKey: `refund-${p.id}` },
+      );
+      chargeId = typeof refund.charge === "string" ? refund.charge : (refund.charge?.id ?? null);
+    } catch (err) {
+      return { error: `Stripe couldn't refund "${p.description}": ${err instanceof Error ? err.message : "unknown error"}` };
+    }
+    // Record it now so the order shows Refunded right away. Stripe's
+    // charge.refunded webhook does the same; applying it twice is harmless.
+    if (chargeId) await applyRefund(await stripe().charges.retrieve(chargeId));
   }
-  // Stripe's charge.refunded webhook marks the order Refunded and emails the customer.
   done(orderId);
   return {};
 }

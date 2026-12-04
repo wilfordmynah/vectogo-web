@@ -45,16 +45,27 @@ Your keys go in `.env.local` in the main project folder, next to `package.json`.
 
 ### 3. Stripe (payments)
 
-1. In your Stripe dashboard, switch on **Test mode**.
-2. **Developers → API keys**: copy the secret key (`sk_test_…`) into `STRIPE_SECRET_KEY`.
-3. To test payments locally, install the [Stripe CLI](https://docs.stripe.com/stripe-cli), run `stripe login` once, then run
-   `stripe listen --forward-to localhost:3000/api/stripe/webhook`. It prints a `whsec_…` secret: put it in `STRIPE_WEBHOOK_SECRET`.
-4. For the live site: **Developers → Webhooks → Add endpoint** → `https://vectogo.com/api/stripe/webhook`, with the events
-   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`.
-   Use that endpoint's signing secret on Cloudflare.
-5. Test card: `4242 4242 4242 4242`, any future date, any CVC.
+**For testing (on your computer):**
 
-No products need creating in Stripe: prices come from `src/lib/config.ts`. Customers get Stripe's normal emailed receipt. Invoice PDFs are off (Stripe charges per invoice); see `src/lib/stripe.ts` to turn them on. Prices are in USD, and Stripe Tax is off (Alaska has no state sales tax).
+1. In your Stripe dashboard, switch to **Test mode** (or a **Sandbox**, from the account menu at the top left).
+2. **Developers → API keys**: copy the **Secret key** (`sk_test_…`) into `STRIPE_SECRET_KEY`.
+3. `STRIPE_WEBHOOK_SECRET` can be any placeholder while testing locally, for example `whsec_local`. Payments still show up straight away: when the customer comes back from Stripe, the site asks Stripe directly whether they paid. Refunds pressed in Admin are recorded straight away too.
+4. Test card: `4242 4242 4242 4242`, any future date, any CVC, any ZIP.
+
+(Optional) To try the webhook itself locally, install the [Stripe CLI](https://docs.stripe.com/stripe-cli), run `stripe login` once, then
+`stripe listen --forward-to localhost:3000/api/stripe/webhook`. It prints a `whsec_…` secret: put it in `STRIPE_WEBHOOK_SECRET`.
+
+**For the live site (once it's on Cloudflare):**
+
+1. **Settings → Business → Customer emails**: turn on **Successful payments** (and **Refunds**), so customers get Stripe's receipt.
+2. **Settings → Branding**: add the Vectogo icon and purple (`#6f07e5`) so the checkout page looks like Vectogo.
+3. Switch **off** Test mode. Finish **Activate payments** (business details and bank account) if Stripe asks.
+4. **Developers → Webhooks → Add destination** (Stripe may call it **Create an event destination**): choose **Your account**, pick these events, then **Continue → Webhook endpoint**, with the URL `https://vectogo.com/api/stripe/webhook`:
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, `charge.refunded`.
+5. Open the new destination and click **Reveal** under **Signing secret**. On Cloudflare, set `STRIPE_WEBHOOK_SECRET` to that `whsec_…` value and `STRIPE_SECRET_KEY` to the **live** secret key (`sk_live_…`, from **Developers → API keys** with Test mode off).
+6. Place a real order with your own card, check it shows as Paid in Admin and that the destination's **Event deliveries** tab shows it delivered, then refund it from Admin.
+
+No products need creating in Stripe: prices come from `src/lib/config.ts`. Invoice PDFs are off (Stripe charges per invoice); see `src/lib/stripe.ts` to turn them on. Prices are in USD, and Stripe Tax is off (Alaska has no state sales tax).
 
 ### 4. Cloudflare (hosting)
 

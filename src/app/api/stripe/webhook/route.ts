@@ -9,16 +9,26 @@ import { applyPaidPayment, applyRefund, markPaymentFailed } from "@/lib/payments
 export async function POST(request: NextRequest) {
   const signature = request.headers.get("stripe-signature");
   const body = await request.text();
+  let secret: string;
+  try {
+    secret = env.stripeWebhookSecret();
+  } catch (err) {
+    // Missing setting: answer 500 so Stripe keeps retrying until it's added.
+    console.error(err instanceof Error ? err.message : err);
+    return NextResponse.json({ error: "Webhook not set up" }, { status: 500 });
+  }
   let event: Stripe.Event;
   try {
     event = await stripe().webhooks.constructEventAsync(
       body,
       signature ?? "",
-      env.stripeWebhookSecret(),
+      secret,
       undefined,
       Stripe.createSubtleCryptoProvider(),
     );
-  } catch {
+  } catch (err) {
+    // Usually STRIPE_WEBHOOK_SECRET is from a different endpoint (or test vs live).
+    console.error("Stripe webhook signature check failed:", err instanceof Error ? err.message : err);
     return NextResponse.json({ error: "Bad signature" }, { status: 400 });
   }
 
