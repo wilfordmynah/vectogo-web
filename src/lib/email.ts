@@ -8,7 +8,7 @@ import { env } from "@/lib/env";
 
 type Mail = { to: string | string[]; subject: string; lines: string[]; link?: { href: string; label: string } };
 
-export async function sendMail({ to, subject, lines, link }: Mail) {
+export async function sendMail({ to, subject, lines, link }: Mail): Promise<{ ok: boolean; error?: string }> {
   const html = `
     <div style="font-family:Poppins,Arial,sans-serif;max-width:520px;margin:auto;color:#111014">
       <p style="font-size:22px;font-weight:800;margin:0 0 16px">vec<span style="color:#6f07e5">togo</span></p>
@@ -25,14 +25,42 @@ export async function sendMail({ to, subject, lines, link }: Mail) {
   const key = env.resendApiKey();
   if (!key) {
     console.info(`[email not sent: no RESEND_API_KEY] to=${to} subject="${subject}"\n${text}`);
-    return;
+    return { ok: false, error: "RESEND_API_KEY is empty, so the email was printed in the terminal instead." };
   }
   try {
-    await new Resend(key).emails.send({ from: env.emailFrom(), to, subject, html, text });
+    const { error } = await new Resend(key).emails.send({
+      from: env.emailFrom(),
+      to,
+      replyTo: env.emailReplyTo() || undefined,
+      subject,
+      html,
+      text,
+    });
+    if (error) {
+      const why = explainResendError(error.message);
+      // An email failure should never break an order, so it's logged, not thrown.
+      console.error(`[email failed] to=${to} subject="${subject}": ${why}`);
+      return { ok: false, error: why };
+    }
+    return { ok: true };
   } catch (err) {
-    // An email failure should never break an order.
-    console.error("Email failed", err);
+    console.error("[email failed]", err);
+    return { ok: false, error: err instanceof Error ? err.message : "Couldn't reach Resend." };
   }
+}
+
+/** Adds a next step to Resend's error message. */
+function explainResendError(message: string) {
+  if (/testing emails to your own email|verify a domain/i.test(message)) {
+    return `${message} (Test mode: until vectogo.com is verified in Resend, emails only reach the address you signed up to Resend with.)`;
+  }
+  if (/not verified/i.test(message)) {
+    return `${message} (Until vectogo.com is verified, set EMAIL_FROM=Vectogo <onboarding@resend.dev> in .env.local.)`;
+  }
+  if (/api key is invalid|invalid api key/i.test(message)) {
+    return `${message} (Copy the key again from Resend → API Keys; it starts with re_.)`;
+  }
+  return message;
 }
 
 export function notifyVectogo(subject: string, lines: string[], href: string) {

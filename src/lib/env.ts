@@ -19,8 +19,10 @@ export const env = {
   supabaseServiceKey: () => need("SUPABASE_SERVICE_ROLE_KEY"),
   stripeSecretKey: () => need("STRIPE_SECRET_KEY"),
   stripeWebhookSecret: () => need("STRIPE_WEBHOOK_SECRET"),
-  resendApiKey: () => process.env.RESEND_API_KEY ?? "",
-  emailFrom: () => process.env.EMAIL_FROM ?? "Vectogo <hello@vectogo.com>",
+  resendApiKey: () => clean(process.env.RESEND_API_KEY),
+  emailFrom: () => clean(process.env.EMAIL_FROM) || "Vectogo <hello@vectogo.com>",
+  /** Where customer replies go. Matters in test mode, when emails come from onboarding@resend.dev. */
+  emailReplyTo: () => clean(process.env.EMAIL_REPLY_TO) || "hello@vectogo.com",
   adminEmails: () =>
     (process.env.ADMIN_EMAILS ?? "")
       .split(",")

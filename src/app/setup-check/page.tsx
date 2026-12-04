@@ -1,7 +1,9 @@
 import { notFound } from "next/navigation";
 import { createClient } from "@supabase/supabase-js";
 import Stripe from "stripe";
+import { Resend } from "resend";
 import { clean } from "@/lib/env";
+import { sendTestEmail } from "./actions";
 
 // A local-only page that checks your .env.local settings and connections.
 // It never shows the keys themselves. Open http://localhost:3000/setup-check
@@ -127,12 +129,53 @@ async function run(): Promise<Check[]> {
   if (wh && !wh.startsWith("whsec_")) {
     checks.push({ name: "Stripe webhook secret", ok: false, note: "should start with whsec_ (from the stripe listen window)" });
   }
+
+  const rk = clean(process.env.RESEND_API_KEY);
+  const from = clean(process.env.EMAIL_FROM) || "Vectogo <hello@vectogo.com>";
+  const fromResendDev = /@resend\.dev>?$/i.test(from);
+  if (!rk) {
+    checks.push({ name: "Resend (emails)", ok: true, note: "no RESEND_API_KEY yet, so emails are printed in the terminal instead of sent. Fine for now." });
+  } else if (!rk.startsWith("re_")) {
+    checks.push({ name: "Resend key", ok: false, note: "should start with re_. Copy it again from Resend → API Keys." });
+  } else {
+    const { data, error } = await new Resend(rk).domains.list();
+    if (error && /restricted/i.test(error.message)) {
+      checks.push({
+        name: "Resend key",
+        ok: true,
+        note: "set (a sending-only key, so this page can't see the domain status). Use the test email button below.",
+      });
+    } else if (error) {
+      checks.push({ name: "Resend key", ok: false, note: error.message });
+    } else {
+      const domain = data?.data.find((d) => d.name === "vectogo.com");
+      const verified = domain?.status === "verified";
+      checks.push({
+        name: "Resend domain",
+        ok: true,
+        note: verified
+          ? "vectogo.com is verified: emails can go to anyone."
+          : "test mode: vectogo.com isn't verified yet, so emails only reach the address you signed up to Resend with. That's expected until the Cloudflare move.",
+      });
+      if (!verified && !fromResendDev) {
+        checks.push({
+          name: "EMAIL_FROM",
+          ok: false,
+          note: "until vectogo.com is verified, set EMAIL_FROM=Vectogo <onboarding@resend.dev> in .env.local, then restart npm run dev.",
+        });
+      }
+      if (verified && fromResendDev) {
+        checks.push({ name: "EMAIL_FROM", ok: false, note: "the domain is verified now: set EMAIL_FROM=Vectogo <hello@vectogo.com>." });
+      }
+    }
+  }
   return checks;
 }
 
-export default async function SetupCheck() {
+export default async function SetupCheck({ searchParams }: { searchParams: Promise<{ email?: string; to?: string; why?: string }> }) {
   if (process.env.NODE_ENV === "production") notFound();
   const checks = await run();
+  const q = await searchParams;
   const bad = checks.filter((c) => !c.ok).length;
   return (
     <main className="mx-auto max-w-2xl px-5 py-16">
@@ -150,6 +193,16 @@ export default async function SetupCheck() {
           </li>
         ))}
       </ul>
+
+      <section className="vg-card mt-10 p-5">
+        <h2 className="font-display text-2xl font-black">Test email</h2>
+        <p className="mt-1 text-sm">Sends one email to the first address in ADMIN_EMAILS.</p>
+        <form action={sendTestEmail} className="mt-4">
+          <button className="vg-pill vg-pill--solid" type="submit">Send me a test email</button>
+        </form>
+        {q.email === "sent" && <p className="mt-4">✅ Sent to {q.to}. Check that inbox (and spam).</p>}
+        {q.email === "failed" && <p className="mt-4">❌ Not sent: {q.why}</p>}
+      </section>
     </main>
   );
 }
